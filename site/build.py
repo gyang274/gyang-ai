@@ -1,0 +1,312 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["pyyaml", "fonttools", "brotli"]
+# ///
+"""gyang.ai/blog 构建：blog/<slug>/{zh,en}.md → dist/blog/…（静态页，Cloudflare Pages）。
+
+用法：uv run site/build.py [--out dist]
+
+文章：blog/<slug>/zh.md、en.md，有哪份出哪份；两份都有时可切换语言。
+  中文版 /blog/<slug>/，英文版 /blog/<slug>/en/；只有英文时英文版在 /blog/<slug>/。
+正文写法（front matter 之后）：
+  ## 小节（进左侧目录）   ### 小标题   段落   **加粗**   [链接](url)   `代码`   - 列表   | 表格 |
+  ::: say human|opus     对话框（原话），到单独一行 ::: 结束
+  ::: card 标题           理论卡
+  ::: poem 标题           诗
+  ::: note                题注
+任何检查失败退出码 1：不认识的块、未闭合的块、字体缺字。
+"""
+
+from __future__ import annotations
+
+import argparse
+import html
+import json
+import os
+import re
+import shutil
+import sys
+from pathlib import Path
+
+import yaml
+from fontTools import subset
+from fontTools.ttLib import TTFont
+
+ROOT = Path(__file__).resolve().parents[1]
+SITE = ROOT / "site"
+BLOG = ROOT / "blog"
+ORIGIN = "https://gyang.ai"
+FONT_DIR = Path(os.environ.get("GYANG_FONTS", "/df/fangyu/dats/raw/github.com"))
+FONTS = {
+    "song": FONT_DIR / "思源宋体-adobe-google/NotoSerifSC-SemiBold.otf",
+    "hei": FONT_DIR / "思源黑体-adobe-google/NotoSansSC-Regular.otf",
+    "kai": FONT_DIR / "霞鹜文楷-lxgw/LXGWWenKai-Regular.ttf",
+}
+LANGS = ("zh", "en")
+UI = {
+    "zh": {"blog": "博客", "toc": "目录", "fold": "收起目录", "open": "展开目录", "lang": "English",
+           "only": "这篇只有英文版。", "posts": "文章", "home": "全部文章", "cast": {"human": "Human", "opus": "Claude Opus 5.5"},
+           "langs": {"zh": "中文", "en": "英文"}, "top": "回到顶部", "skip": "跳到正文"},
+    "en": {"blog": "Blog", "toc": "Contents", "fold": "Hide contents", "open": "Show contents", "lang": "中文",
+           "only": "This post is available in Chinese only.", "posts": "Posts", "home": "All posts",
+           "cast": {"human": "Human", "opus": "Claude Opus 5.5"}, "langs": {"zh": "Chinese", "en": "English"}, "top": "Back to top", "skip": "Skip to content"},
+}
+AVATAR = {"human": "人", "opus": "5.5"}
+
+
+class BuildError(Exception):
+    pass
+
+
+# ── 正文 ────────────────────────────────────────────────────────────────
+
+def inline(s: str) -> str:
+    s = html.escape(s, quote=False)
+    s = re.sub(r"`([^`]+)`", r"<code>\1</code>", s)
+    s = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", s)
+    s = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", lambda m: f'<a href="{html.escape(m[2])}"{" rel=noopener" if m[2].startswith("http") else ""}>{m[1]}</a>', s)
+    return s
+
+
+def paras(lines: list[str]) -> str:
+    """普通正文：段落、列表、表格、小标题。"""
+    out, buf, i = [], [], 0
+
+    def flush():
+        if buf:
+            out.append(f"<p>{inline(' '.join(buf))}</p>")
+            buf.clear()
+
+    while i < len(lines):
+        ln = lines[i].rstrip()
+        if not ln.strip():
+            flush()
+        elif ln.startswith("### "):
+            flush()
+            out.append(f"<h3>{inline(ln[4:])}</h3>")
+        elif ln.startswith("- "):
+            flush()
+            items = []
+            while i < len(lines) and lines[i].startswith("- "):
+                items.append(f"<li>{inline(lines[i][2:])}</li>")
+                i += 1
+            out.append(f"<ul>{''.join(items)}</ul>")
+            continue
+        elif ln.startswith("|"):
+            flush()
+            rows = []
+            while i < len(lines) and lines[i].startswith("|"):
+                rows.append([c.strip() for c in lines[i].strip().strip("|").split("|")])
+                i += 1
+            head, body = rows[0], [r for r in rows[1:] if not all(re.fullmatch(r":?-+:?", c) for c in r)]
+            th = "".join(f"<th>{inline(c)}</th>" for c in head)
+            tb = "".join("<tr>" + "".join(f"<{'th scope=row' if k == 0 else 'td'}>{inline(c)}</{'th' if k == 0 else 'td'}>" for k, c in enumerate(r)) + "</tr>" for r in body)
+            out.append(f'<div class="table"><table><thead><tr>{th}</tr></thead><tbody>{tb}</tbody></table></div>')
+            continue
+        else:
+            buf.append(ln.strip())
+        i += 1
+    flush()
+    return "\n".join(out)
+
+
+def block(kind: str, arg: str, lines: list[str], ui: dict) -> str:
+    if kind == "say":
+        who = arg.split()[0]
+        if who not in AVATAR:
+            raise BuildError(f"不认识的发言人：{who}")
+        body = "".join(f"<p>{inline(p)}</p>" for p in "\n".join(lines).split("\n\n") if p.strip())
+        return (f'<figure class="say who-{who}"><span class="av" aria-hidden="true">{AVATAR[who]}</span>'
+                f'<blockquote class="bubble"><cite>{ui["cast"][who]}</cite>{body}</blockquote></figure>')
+    if kind == "card":
+        return f'<aside class="card"><h4>{inline(arg)}</h4>{paras(lines)}</aside>'
+    if kind == "poem":
+        stanzas = "\n".join(lines).split("\n\n")
+        body = "".join("<p>" + "<br>".join(inline(x) for x in st.splitlines()) + "</p>" for st in stanzas if st.strip())
+        return f'<section class="poem"><h4><span>{inline(arg)}</span></h4>{body}</section>'
+    if kind == "note":
+        return f'<aside class="note">{paras(lines)}</aside>'
+    raise BuildError(f"不认识的块：{kind}")
+
+
+def render(md: str, ui: dict) -> tuple[str, list[tuple[str, str]]]:
+    """正文 → (HTML, [(锚点, 小节名)])。"""
+    lines = md.splitlines()
+    out, toc, plain, i, n = [], [], [], 0, 0
+    sec_open = False
+    while i < len(lines):
+        ln = lines[i]
+        m = re.match(r"^::: *(\w+) *(.*)$", ln)
+        if m:
+            out.append(paras(plain)); plain = []
+            j = i + 1
+            while j < len(lines) and lines[j].strip() != ":::":
+                j += 1
+            if j == len(lines):
+                raise BuildError(f"第 {i + 1} 行的 ::: {m[1]} 没有结束")
+            out.append(block(m[1], m[2].strip(), lines[i + 1 : j], ui))
+            i = j + 1
+            continue
+        if ln.startswith("## "):
+            out.append(paras(plain)); plain = []
+            if sec_open:
+                out.append("</section>")
+            n += 1
+            sid = f"s{n}"
+            toc.append((sid, ln[3:].strip()))
+            out.append(f'<section class="sec" id="{sid}"><h2>{inline(ln[3:].strip())}</h2>')
+            sec_open = True
+        else:
+            plain.append(ln)
+        i += 1
+    out.append(paras(plain))
+    if sec_open:
+        out.append("</section>")
+    return "\n".join(x for x in out if x), toc
+
+
+def read_post(p: Path) -> tuple[dict, str]:
+    t = p.read_text(encoding="utf-8")
+    m = re.match(r"^---\n(.*?)\n---\n(.*)$", t, re.S)
+    if not m:
+        raise BuildError(f"{p} 缺 front matter")
+    meta = yaml.safe_load(m[1])
+    meta["date"] = str(meta["date"])
+    return meta, m[2]
+
+
+# ── 页面 ────────────────────────────────────────────────────────────────
+
+def url(slug: str | None, lang: str, langs: tuple[str, ...]) -> str:
+    base = "/blog/" + (f"{slug}/" if slug else "")
+    return base + "en/" if lang == "en" and langs[0] != "en" else base
+
+
+def page(*, lang, title, desc, alts, nav, main, here, extra_head=""):
+    ui = UI[lang]
+    links = "".join(f'<link rel="alternate" hreflang="{"zh-CN" if k == "zh" else "en"}" href="{ORIGIN}{v}">' for k, v in alts.items())
+    tpl = (SITE / "page.html").read_text(encoding="utf-8")
+    other = "en" if lang == "zh" else "zh"
+    return (tpl.replace("{{lang}}", "zh-CN" if lang == "zh" else "en")
+            .replace("{{title}}", html.escape(title)).replace("{{desc}}", html.escape(desc))
+            .replace("{{canonical}}", ORIGIN + here).replace("{{alts}}", links).replace("{{alts_json}}", html.escape(json.dumps(alts)))
+            .replace("{{extra_head}}", extra_head)
+            .replace("{{blog}}", ui["blog"]).replace("{{home}}", url(None, lang, LANGS))
+            .replace("{{toc}}", ui["toc"]).replace("{{fold}}", ui["fold"]).replace("{{open}}", ui["open"])
+            .replace("{{switch}}", ui["lang"]).replace("{{switch_lang}}", other)
+            .replace("{{switch_off}}", "" if other in alts else " aria-disabled=\"true\"")
+            .replace("{{only}}", UI[other]["only"] if other not in alts else "")
+            .replace("{{top}}", ui["top"]).replace("{{skip}}", ui["skip"])
+            .replace("{{nav}}", nav).replace("{{main}}", main))
+
+
+def sidebar(posts, lang, current=None, toc=()):
+    ui = UI[lang]
+    items = []
+    for p in posts:
+        L = lang if lang in p["langs"] else p["langs"][0]
+        meta = p["meta"][L]
+        href = url(p["slug"], L, p["langs"])
+        cur = p["slug"] == current
+        tag = "" if L == lang else f'<span class="tag">{UI[lang]["langs"][L]}</span>'
+        sub = ""
+        if cur and toc:
+            sub = "<ol>" + "".join(f'<li><a href="#{sid}">{inline(name)}</a></li>' for sid, name in toc) + "</ol>"
+        items.append(f'<li class="post{" cur" if cur else ""}"><a href="{href}"{" aria-current=page" if cur else ""}>'
+                     f'<span class="d">{meta["date"]}</span><span class="t">{inline(meta["title"])}</span>{tag}</a>{sub}</li>')
+    return f'<p class="nav-h">{ui["posts"]}</p><ol class="posts">{"".join(items)}</ol>'
+
+
+def build(out: Path) -> None:
+    posts = []
+    for d in sorted((p for p in BLOG.iterdir() if p.is_dir()), reverse=True):
+        langs = tuple(L for L in LANGS if (d / f"{L}.md").exists())
+        if not langs:
+            continue
+        meta, body = {}, {}
+        for L in langs:
+            meta[L], body[L] = read_post(d / f"{L}.md")
+        posts.append({"slug": d.name, "langs": langs, "meta": meta, "body": body})
+
+    if out.exists():
+        shutil.rmtree(out)
+    (out / "blog/assets").mkdir(parents=True)
+    pages: dict[str, str] = {}
+
+    for p in posts:
+        alts = {L: url(p["slug"], L, p["langs"]) for L in p["langs"]}
+        for L in p["langs"]:
+            ui, m = UI[L], p["meta"][L]
+            content, toc = render(p["body"][L], ui)
+            head = (f'<header class="cover"><p class="date">{m["date"]}</p><h1>{inline(m["title"])}</h1>'
+                    f'<p class="sub">{inline(m.get("subtitle", ""))}</p></header>')
+            main = f'<article class="post-body">{head}{content}</article>'
+            og = (f'<meta property="og:type" content="article"><meta property="og:title" content="{html.escape(m["title"])}">'
+                  f'<meta property="og:description" content="{html.escape(m.get("description", ""))}">')
+            pages[alts[L]] = page(lang=L, title=f'{m["title"]} · gyang.ai', desc=m.get("description", ""), alts=alts,
+                                  nav=sidebar(posts, L, p["slug"], toc), main=main, here=alts[L], extra_head=og)
+
+    for L in LANGS:
+        ui = UI[L]
+        rows = []
+        for p in posts:
+            PL = L if L in p["langs"] else p["langs"][0]
+            m = p["meta"][PL]
+            tag = "" if PL == L else f' <span class="tag">{ui["langs"][PL]}</span>'
+            rows.append(f'<li><a href="{url(p["slug"], PL, p["langs"])}"><span class="date">{m["date"]}</span>'
+                        f'<span class="t">{inline(m["title"])}{tag}</span><span class="s">{inline(m.get("subtitle", ""))}</span></a></li>')
+        main = f'<div class="index"><header class="cover"><h1>{ui["blog"]}</h1></header><ol class="list">{"".join(rows)}</ol></div>'
+        alts = {K: url(None, K, LANGS) for K in LANGS}
+        pages[alts[L]] = page(lang=L, title=f'{ui["blog"]} · gyang.ai', desc="gyang.ai blog", alts=alts,
+                              nav=sidebar(posts, L), main=main, here=alts[L])
+
+    for u, doc in pages.items():
+        f = out / u.strip("/") / "index.html"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(doc, encoding="utf-8")
+    for a in ("blog.css", "blog.js"):
+        shutil.copy(SITE / a, out / "blog/assets" / a)
+    (out / "_redirects").write_text("/ /blog/ 302\n")
+
+    chars = set()
+    for doc in pages.values():
+        chars |= set(html.unescape(re.sub(r"<[^>]+>", " ", re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", doc, flags=re.S))))
+    chars |= set(" ←→↑·…—“”‘’「」（）《》，。、；：？！") | {chr(c) for c in range(0x20, 0x7F)}
+    subset_fonts(chars, out / "blog/assets/fonts")
+    print(f"{len(pages)} 页 → {out}")
+
+
+def subset_fonts(chars: set[str], out: Path) -> None:
+    out.mkdir(parents=True)
+    text = "".join(sorted(c for c in chars if not c.isspace() or c == " "))
+    missing = []
+    for face, src in FONTS.items():
+        if not src.exists():
+            raise BuildError(f"缺字体源文件：{src}（可用环境变量 GYANG_FONTS 指定目录）")
+        opt = subset.Options()
+        opt.flavor = "woff2"
+        opt.layout_features = ["*"]
+        font = subset.load_font(str(src), opt)
+        cmap = font.getBestCmap()
+        missing += [f"{face}:{c}" for c in text if ord(c) > 0x7F and ord(c) not in cmap and c not in "“”‘’"]
+        sub = subset.Subsetter(opt)
+        sub.populate(text=text)
+        sub.subset(font)
+        subset.save_font(font, str(out / f"{face}.woff2"), opt)
+    if missing:
+        raise BuildError("字体缺字：" + " ".join(sorted(set(missing))[:40]))
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default=str(ROOT / "dist"))
+    a = ap.parse_args()
+    try:
+        build(Path(a.out))
+    except BuildError as e:
+        print("构建失败：", e, file=sys.stderr)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

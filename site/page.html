@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<meta name="description" content="{{desc}}">
+<link rel="canonical" href="{{canonical}}">
+{{alts}}
+{{extra_head}}
+<meta name="theme-color" content="#f8f6f0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111317" media="(prefers-color-scheme: dark)">
+<link rel="stylesheet" href="/blog/assets/blog.css">
+<script data-alts="{{alts_json}}">
+/* 语言：先看用户选过的，再看浏览器；有对应版本才跳。目录收起状态在首帧前套上，免得闪。 */
+(function () {
+  var alts = JSON.parse(document.currentScript.dataset.alts), here = document.documentElement.lang.slice(0, 2);
+  var pref = null;
+  try { pref = localStorage.getItem("lang"); } catch (e) {}
+  if (!pref) pref = (navigator.languages || [navigator.language || ""]).some(function (l) { return /^zh/i.test(l); }) ? "zh" : "en";
+  if (pref !== here && alts[pref]) location.replace(alts[pref] + location.hash);
+  document.documentElement.dataset.pref = pref;
+  try { if (localStorage.getItem("toc") === "0") document.documentElement.classList.add("toc-off"); } catch (e) {}
+})();
+</script>
+<script defer src="/blog/assets/blog.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">{{skip}}</a>
+<div class="progress" aria-hidden="true"><i></i></div>
+<aside class="side" id="side">
+  <a class="brand" href="{{home}}"><span class="seal" aria-hidden="true">G</span><span>gyang.ai</span><small>{{blog}}</small></a>
+  <nav aria-label="{{toc}}">{{nav}}</nav>
+</aside>
+<div class="scrim" hidden></div>
+<div class="wrap">
+  <header class="bar">
+    <button class="toggle" type="button" aria-controls="side" aria-expanded="true" data-fold="{{fold}}" data-open="{{open}}" title="{{fold}}">
+      <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M7.5 3.5v13" stroke="currentColor" stroke-width="1.5"/></svg>
+      <span class="vh">{{fold}}</span>
+    </button>
+    <span class="grow"></span>
+    <button class="lang" type="button" data-lang="{{switch_lang}}"{{switch_off}}>{{switch}}</button>
+  </header>
+  <p class="only" hidden>{{only}}</p>
+  <main id="main">{{main}}</main>
+  <footer class="foot"><a href="#main" class="totop">↑ {{top}}</a><span>gyang.ai</span></footer>
+</div>
+</body>
+</html>
