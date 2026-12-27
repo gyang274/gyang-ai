@@ -179,3 +179,9 @@ tbody tr:last-child > * { border-bottom: 0; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .side, .wrap { transition: none; } }
 @media print { .side, .bar, .progress, .foot, .scrim { display: none !important; } .wrap { margin: 0; } }
+
+/* 英文页：中文排版的字距在拉丁字母上显得松散，收回 */
+:lang(en) .cover h1, :lang(en) .sec h2, :lang(en) .card h4, :lang(en) .post .t, :lang(en) .list .t, :lang(en) thead th { letter-spacing: .01em; }
+:lang(en) .cover h1 { font-size: 34px; }
+:lang(en) .poem h4 span { letter-spacing: .12em; text-indent: .12em; }
+:lang(en) .bubble p, :lang(en) .poem p { font-size: 17px; }
