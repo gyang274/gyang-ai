@@ -21,3 +21,7 @@ python3 -m http.server -d dist  # 打开 http://localhost:8000/blog/
 ## 语言
 
 中文版在 `/blog/<slug>/`，英文版在 `/blog/<slug>/en/`。默认语言跟随浏览器，读者切换后会记住选择；没有对应语言版本的文章，切换按钮不可用。
+
+## 上线
+
+`scripts/deploy.sh`：构建并上传到 Cloudflare Pages 项目 `gyang-ai`（overcodedllc 账号，备用网址 gyang-ai.pages.dev），域名 gyang.ai。根路径 `/` 由 `_redirects` 跳到 `/blog/`。
