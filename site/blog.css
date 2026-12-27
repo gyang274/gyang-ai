@@ -85,6 +85,7 @@ main { flex: 1; width: 100%; max-width: calc(var(--w) + 40px); margin: 0 auto; p
 .cover { padding: 72px 0 32px; text-align: center; }
 .cover .date { margin: 0 0 14px; font: 400 13px/1 var(--hei); letter-spacing: .2em; color: var(--gold); font-variant-numeric: tabular-nums; }
 .cover h1 { margin: 0 0 14px; font: 600 36px/1.35 var(--song); letter-spacing: .12em; }
+.cover h1 .by { display: block; margin-top: 10px; font: 400 15px/1 var(--hei); letter-spacing: .12em; color: var(--gold); }
 .cover .sub { margin: 0 auto; max-width: 30em; color: var(--text-2); font-size: 16px; }
 .sec { padding-top: 40px; }
 .sec h2 { position: relative; margin: 24px 0 18px; font: 600 24px/1.5 var(--song); letter-spacing: .08em; }
@@ -98,11 +99,9 @@ main { flex: 1; width: 100%; max-width: calc(var(--w) + 40px); margin: 0 auto; p
 .note { margin: 8px 0 0; padding: 12px 16px; border-left: 2px solid var(--border); color: var(--text-2); font-size: 15px; }
 .note p { margin: 0; }
 
-/* 对话：原话楷体；Claude 在左、暗金描边；Human 在右、朱色描边与"人"印（群聊里"自己"的样子） */
+/* 对话：原话楷体；Opus 在左、暗金描边；gyang 在右、朱色描边（群聊里"自己"的样子）。人物形象借自方舆开发日志 */
 .say { display: flex; gap: 12px; align-items: flex-start; margin: 26px 0; }
-.say .av { flex: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 8px; font: 600 14px/1 var(--song); }
-.who-opus .av { background: var(--gold-soft); color: var(--gold); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 45%, transparent); letter-spacing: .02em; }
-.who-human .av { background: var(--zhu); color: var(--zhu-ink); font: 400 22px/1 var(--kai); box-shadow: inset 0 0 0 2.5px var(--zhu), inset 0 0 0 3.5px color-mix(in srgb, var(--zhu-ink) 70%, transparent); transform: rotate(-4deg); }
+.say .av { flex: none; width: 44px; height: 44px; border-radius: 8px; box-shadow: 0 0 0 1px var(--border); background: var(--raised); }
 .bubble { margin: 0; min-width: 0; padding: 9px 16px 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 4px 14px 14px 14px; }
 .bubble cite { display: block; font: 400 12px/1.7 var(--hei); font-style: normal; color: var(--muted); letter-spacing: .04em; }
 .bubble p { margin: 0 0 .5em; font: 400 18px/1.8 var(--kai); }
@@ -111,7 +110,22 @@ main { flex: 1; width: 100%; max-width: calc(var(--w) + 40px); margin: 0 auto; p
 .say.who-human { flex-direction: row-reverse; margin-left: 48px; }
 .who-human .bubble { border-right: 3px solid var(--zhu); border-radius: 14px 4px 14px 14px; }
 .who-human cite { text-align: right; }
-.who-opus { margin-right: 48px; }
+.say.who-opus { margin-right: 48px; }
+
+/* 出场立像加气泡：气泡上沿与鼻子平齐；gyang 的立像在右 */
+.stage { --pw: 200px; display: flex; align-items: flex-start; gap: 6px; margin: 36px 0; }
+.stage .pose { flex: none; width: var(--pw); height: auto; border-radius: 10px; }
+.stage .line { flex: 1; min-width: 0; padding-top: calc(var(--pw) * var(--k)); }
+.stage.who-human { flex-direction: row-reverse; }
+.stage.who-opus .bubble { border-radius: 14px 14px 14px 4px; }
+.stage.who-human .bubble { border-radius: 14px 14px 4px 14px; }
+
+/* 引文：他人原文，衬线、细边 */
+.quote { margin: 26px 0; padding: 16px 20px 12px; background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--purple); border-radius: 4px 10px 10px 4px; }
+.quote blockquote { margin: 0; font: 400 16px/1.75 Georgia, "Times New Roman", var(--song); color: var(--text); }
+.quote blockquote p { margin: 0 0 .7em; }
+.quote figcaption { font-size: 13px; color: var(--muted); }
+.quote figcaption a { color: var(--text-2); }
 
 /* 理论卡 */
 .card { margin: 28px 0; padding: 20px 24px 8px; background: var(--gold-soft); border-top: 3px solid var(--gold); border-radius: 8px; }
@@ -154,10 +168,10 @@ tbody tr:last-child > * { border-bottom: 0; }
   .cover { padding-top: 44px; }
   .cover h1 { font-size: 28px; }
   .sec h2 { font-size: 21px; }
+  .say .av { width: 34px; height: 34px; }
   .say.who-human { margin-left: 12px; }
-  .who-opus { margin-right: 12px; }
-  .say .av { width: 34px; height: 34px; font-size: 12px; }
-  .who-human .av { font-size: 18px; }
+  .say.who-opus { margin-right: 12px; }
+  .stage { --pw: 120px; }
   .bubble p, .poem p { font-size: 17px; }
   .poem { padding: 28px 16px 12px; }
   .list a { grid-template-columns: 1fr; }

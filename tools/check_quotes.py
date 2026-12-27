@@ -1,4 +1,4 @@
-"""核对日志里的原话：每个 ::: say 块按 "……" 切成片段，每段都必须逐字出现在会话记录里。
+"""核对日志里的原话：每个 ::: say、::: stage 块按 "……" 切成片段，每段都必须逐字出现在会话记录里。
 
 比对时忽略标点、空白和全半角差别（会话里打字用半角标点，日志展示用全角）。
 用法：python3 tools/check_quotes.py blog/<slug>/zh.md <会话记录.jsonl>
@@ -39,7 +39,7 @@ def says(md: str):
     lines = md.splitlines()
     i = 0
     while i < len(lines):
-        m = re.match(r"^::: *say +(\w+)", lines[i])
+        m = re.match(r"^::: *(?:say|stage) +([a-z]+)", lines[i])
         if m:
             j = i + 1
             while lines[j].strip() != ":::":

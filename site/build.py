@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["pyyaml", "fonttools", "brotli"]
+# dependencies = ["pyyaml", "fonttools", "brotli", "pillow"]
 # ///
 """gyang.ai/blog 构建：blog/<slug>/{zh,en}.md → dist/blog/…（静态页，Cloudflare Pages）。
 
@@ -10,7 +10,9 @@
   中文版 /blog/<slug>/，英文版 /blog/<slug>/en/；只有英文时英文版在 /blog/<slug>/。
 正文写法（front matter 之后）：
   ## 小节（进左侧目录）   ### 小标题   段落   **加粗**   [链接](url)   `代码`   - 列表   | 表格 |
-  ::: say human|opus     对话框（原话），到单独一行 ::: 结束
+  ::: say human|opus     对话框（原话），到单独一行 ::: 结束；头像取 site/cast/<人>-face.webp
+  ::: stage <人>-<表情>   出场立像加气泡（原话），立像取 site/cast/<人>-<表情>.webp；gyang 在右
+  ::: quote 出处 | 网址   引文（他人原文）
   ::: card 标题           理论卡
   ::: poem 标题           诗
   ::: note                题注
@@ -31,9 +33,12 @@ from pathlib import Path
 import yaml
 from fontTools import subset
 from fontTools.ttLib import TTFont
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "site"
+CAST = SITE / "cast"   # 人物形象：借自方舆开发日志（fangyu.gyang.ai/log/）
+NOSE = {"human": 0.25, "opus": 0.27, "opus-calm": 0.29}   # 鼻子下方在立像图高的比例，气泡上沿与之平齐
 BLOG = ROOT / "blog"
 ORIGIN = "https://gyang.ai"
 FONT_DIR = Path(os.environ.get("GYANG_FONTS", "/df/fangyu/dats/raw/github.com"))
@@ -45,13 +50,14 @@ FONTS = {
 LANGS = ("zh", "en")
 UI = {
     "zh": {"blog": "博客", "toc": "目录", "fold": "收起目录", "open": "展开目录", "lang": "English",
-           "only": "这篇只有英文版。", "posts": "文章", "home": "全部文章", "cast": {"human": "Human", "opus": "Claude Opus 5.5"},
+           "only": "这篇只有英文版。", "posts": "文章", "home": "全部文章", "cast": {"human": "gyang", "opus": "Claude Opus 5.5"},
            "langs": {"zh": "中文", "en": "英文"}, "top": "回到顶部", "skip": "跳到正文"},
     "en": {"blog": "Blog", "toc": "Contents", "fold": "Hide contents", "open": "Show contents", "lang": "中文",
            "only": "This post is available in Chinese only.", "posts": "Posts", "home": "All posts",
-           "cast": {"human": "Human", "opus": "Claude Opus 5.5"}, "langs": {"zh": "Chinese", "en": "English"}, "top": "Back to top", "skip": "Skip to content"},
+           "cast": {"human": "gyang", "opus": "Claude Opus 5.5"}, "langs": {"zh": "Chinese", "en": "English"}, "top": "Back to top", "skip": "Skip to content"},
 }
-AVATAR = {"human": "人", "opus": "5.5"}
+AVATAR = ("human", "opus")
+USED: set[str] = set()   # 本次构建用到的人物图
 
 
 class BuildError(Exception):
@@ -111,13 +117,30 @@ def paras(lines: list[str]) -> str:
 
 
 def block(kind: str, arg: str, lines: list[str], ui: dict) -> str:
-    if kind == "say":
-        who = arg.split()[0]
+    if kind in ("say", "stage"):
+        pose = arg.split()[0]
+        who = pose.split("-")[0]
         if who not in AVATAR:
             raise BuildError(f"不认识的发言人：{who}")
         body = "".join(f"<p>{inline(p)}</p>" for p in "\n".join(lines).split("\n\n") if p.strip())
-        return (f'<figure class="say who-{who}"><span class="av" aria-hidden="true">{AVATAR[who]}</span>'
-                f'<blockquote class="bubble"><cite>{ui["cast"][who]}</cite>{body}</blockquote></figure>')
+        bubble = f'<blockquote class="bubble"><cite>{ui["cast"][who]}</cite>{body}</blockquote>'
+        if kind == "say":
+            USED.add(f"{who}-face")
+            av = f'<img class="av" src="/blog/assets/cast/{who}-face.webp" width="44" height="44" alt="">'
+            return f'<figure class="say who-{who}">{av}{bubble}</figure>'
+        f = CAST / f"{pose}.webp"
+        if not f.exists():
+            raise BuildError(f"缺立像：site/cast/{pose}.webp")
+        USED.add(pose)
+        w, h = Image.open(f).size
+        k = round(h / w * NOSE.get(pose, NOSE[who]), 4)
+        return (f'<figure class="stage who-{who}" style="--k:{k}"><img class="pose" src="/blog/assets/cast/{pose}.webp" width="{w}" height="{h}" alt="" loading="lazy">'
+                f'<div class="line">{bubble}</div></figure>')
+    if kind == "quote":
+        src, _, href = arg.partition("|")
+        body = "".join(f"<p>{inline(p)}</p>" for p in "\n".join(lines).split("\n\n") if p.strip())
+        cite = f'<a href="{html.escape(href.strip())}" rel=noopener>{inline(src.strip())}</a>' if href.strip() else inline(src.strip())
+        return f'<figure class="quote"><blockquote lang="en">{body}</blockquote><figcaption>— {cite}</figcaption></figure>'
     if kind == "card":
         return f'<aside class="card"><h4>{inline(arg)}</h4>{paras(lines)}</aside>'
     if kind == "poem":
@@ -238,7 +261,9 @@ def build(out: Path) -> None:
         for L in p["langs"]:
             ui, m = UI[L], p["meta"][L]
             content, toc = render(p["body"][L], ui)
-            head = (f'<header class="cover"><p class="date">{m["date"]}</p><h1>{inline(m["title"])}</h1>'
+            t, _, by = m["title"].partition(" by ")
+            byline = f'<span class="by">by {inline(by)}</span>' if by else ""
+            head = (f'<header class="cover"><p class="date">{m["date"]}</p><h1>{inline(t)}{byline}</h1>'
                     f'<p class="sub">{inline(m.get("subtitle", ""))}</p></header>')
             main = f'<article class="post-body">{head}{content}</article>'
             og = (f'<meta property="og:type" content="article"><meta property="og:title" content="{html.escape(m["title"])}">'
@@ -266,6 +291,9 @@ def build(out: Path) -> None:
         f.write_text(doc, encoding="utf-8")
     for a in ("blog.css", "blog.js"):
         shutil.copy(SITE / a, out / "blog/assets" / a)
+    (out / "blog/assets/cast").mkdir()
+    for name in USED:
+        shutil.copy(CAST / f"{name}.webp", out / "blog/assets/cast" / f"{name}.webp")
     (out / "_redirects").write_text("/ /blog/ 302\n")
 
     chars = set()
