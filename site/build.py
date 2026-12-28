@@ -226,6 +226,12 @@ def page(*, lang, title, desc, alts, nav, main, here, extra_head=""):
             .replace("{{nav}}", nav).replace("{{main}}", main))
 
 
+def fver(f: Path) -> str:
+    """文件内容的短哈希，拼在地址后面，内容变了地址就变。"""
+    import hashlib
+    return hashlib.sha1(f.read_bytes()).hexdigest()[:8]
+
+
 def by_title(t: str) -> str:
     """"题目 by 作者"：作者一段用小号暗金。"""
     main, _, by = t.partition(" by ")
@@ -298,7 +304,7 @@ def build(out: Path) -> None:
             PL = L if L in p["langs"] else p["langs"][0]
             m = p["meta"][PL]
             tag = "" if PL == L else f' <span class="tag">{ui["langs"][PL]}</span>'
-            img = (f'<img src="{p["thumb"]}" width="600" height="400" alt="" loading="lazy">' if p["thumb"]
+            img = (f'<img src="{p["thumb"]}?v={fver(BLOG / p["slug"] / "thumb.jpg")}" width="600" height="400" alt="" loading="lazy">' if p["thumb"]
                    else '<span class="noimg" aria-hidden="true"></span>')
             rows.append(f'<li class="juan">{img}<div><p class="dates">{m["date"]}</p>'
                         f'<h2><a href="{url(p["slug"], PL, p["langs"])}">{by_title(m["title"])}</a>{tag}</h2>'
