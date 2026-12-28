@@ -249,7 +249,8 @@ def build(out: Path) -> None:
         meta, body = {}, {}
         for L in langs:
             meta[L], body[L] = read_post(d / f"{L}.md")
-        posts.append({"slug": d.name, "langs": langs, "meta": meta, "body": body})
+        covers = {L: f"/blog/{d.name}/cover-{L}.jpg" for L in langs if (d / f"cover-{L}.jpg").exists()}   # 封面：tools/make_cover.py 生成
+        posts.append({"slug": d.name, "langs": langs, "meta": meta, "body": body, "covers": covers})
 
     if out.exists():
         shutil.rmtree(out)
@@ -267,7 +268,13 @@ def build(out: Path) -> None:
                     f'<p class="sub">{inline(m.get("subtitle", ""))}</p></header>')
             main = f'<article class="post-body">{head}{content}</article>'
             og = (f'<meta property="og:type" content="article"><meta property="og:title" content="{html.escape(m["title"])}">'
-                  f'<meta property="og:description" content="{html.escape(m.get("description", ""))}">')
+                  f'<meta property="og:description" content="{html.escape(m.get("description", ""))}">'
+                  f'<meta property="og:url" content="{ORIGIN}{alts[L]}"><meta property="og:site_name" content="gyang.ai">')
+            cv = p["covers"].get(L)
+            if cv:
+                og += (f'<meta property="og:image" content="{ORIGIN}{cv}"><meta property="og:image:width" content="1200">'
+                       f'<meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">'
+                       f'<meta name="twitter:image" content="{ORIGIN}{cv}">')
             pages[alts[L]] = page(lang=L, title=f'{m["title"]} · gyang.ai', desc=m.get("description", ""), alts=alts,
                                   nav=sidebar(posts, L, p["slug"], toc), main=main, here=alts[L], extra_head=og)
 
@@ -278,7 +285,9 @@ def build(out: Path) -> None:
             PL = L if L in p["langs"] else p["langs"][0]
             m = p["meta"][PL]
             tag = "" if PL == L else f' <span class="tag">{ui["langs"][PL]}</span>'
-            rows.append(f'<li><a href="{url(p["slug"], PL, p["langs"])}"><span class="date">{m["date"]}</span>'
+            cv = p["covers"].get(PL)
+            thumb = f'<img class="thumb" src="{cv}" width="1200" height="630" alt="" loading="lazy">' if cv else ""
+            rows.append(f'<li><a href="{url(p["slug"], PL, p["langs"])}">{thumb}<span class="date">{m["date"]}</span>'
                         f'<span class="t">{inline(m["title"])}{tag}</span><span class="s">{inline(m.get("subtitle", ""))}</span></a></li>')
         main = f'<div class="index"><header class="cover"><h1>{ui["blog"]}</h1></header><ol class="list">{"".join(rows)}</ol></div>'
         alts = {K: url(None, K, LANGS) for K in LANGS}
@@ -289,6 +298,9 @@ def build(out: Path) -> None:
         f = out / u.strip("/") / "index.html"
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(doc, encoding="utf-8")
+    for p in posts:
+        for cv in p["covers"].values():
+            shutil.copy(BLOG / cv.removeprefix("/blog/"), out / cv.lstrip("/"))
     for a in ("blog.css", "blog.js"):
         shutil.copy(SITE / a, out / "blog/assets" / a)
     (out / "blog/assets/cast").mkdir()

@@ -156,6 +156,8 @@ tbody tr:last-child > * { border-bottom: 0; }
 .list .date { grid-row: span 2; font-size: 13px; color: var(--muted); padding-top: 4px; font-variant-numeric: tabular-nums; }
 .list .t { font: 600 20px/1.5 var(--song); letter-spacing: .06em; }
 .list .s { font-size: 15px; color: var(--text-2); }
+.list .thumb { grid-column: 1 / -1; width: 100%; height: auto; margin-bottom: 14px; border-radius: 10px; box-shadow: 0 0 0 1px var(--border); }
+.list a:hover .thumb { box-shadow: 0 0 0 1px var(--gold); }
 
 /* 窄屏：目录变抽屉，默认收起 */
 @media (max-width: 960px) {
