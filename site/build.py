@@ -209,6 +209,9 @@ def page(*, lang, title, desc, alts, nav, main, here, extra_head=""):
     ui = UI[lang]
     links = "".join(f'<link rel="alternate" hreflang="{"zh-CN" if k == "zh" else "en"}" href="{ORIGIN}{v}">' for k, v in alts.items())
     tpl = (SITE / "page.html").read_text(encoding="utf-8")
+    import hashlib
+    ver = hashlib.sha1(b"".join((SITE / a).read_bytes() for a in ("blog.css", "blog.js"))).hexdigest()[:8]   # 资源版本号：改了样式脚本就换地址，免得读到旧缓存
+    tpl = tpl.replace("/blog/assets/blog.css", f"/blog/assets/blog.css?v={ver}").replace("/blog/assets/blog.js", f"/blog/assets/blog.js?v={ver}")
     other = "en" if lang == "zh" else "zh"
     return (tpl.replace("{{lang}}", "zh-CN" if lang == "zh" else "en")
             .replace("{{title}}", html.escape(title)).replace("{{desc}}", html.escape(desc))
@@ -223,7 +226,14 @@ def page(*, lang, title, desc, alts, nav, main, here, extra_head=""):
             .replace("{{nav}}", nav).replace("{{main}}", main))
 
 
-def sidebar(posts, lang, current=None, toc=()):
+def by_title(t: str) -> str:
+    """"题目 by 作者"：作者一段用小号暗金。"""
+    main, _, by = t.partition(" by ")
+    return inline(main) + (f' <span class="by">by {inline(by)}</span>' if by else "")
+
+
+def sidebar(posts, lang, current=None):
+    """左侧书目（照方舆日志）：每篇一项，可展开看各节；当前这篇默认展开。"""
     ui = UI[lang]
     items = []
     for p in posts:
@@ -232,11 +242,11 @@ def sidebar(posts, lang, current=None, toc=()):
         href = url(p["slug"], L, p["langs"])
         cur = p["slug"] == current
         tag = "" if L == lang else f'<span class="tag">{UI[lang]["langs"][L]}</span>'
-        sub = ""
-        if cur and toc:
-            sub = "<ol>" + "".join(f'<li><a href="#{sid}">{inline(name)}</a></li>' for sid, name in toc) + "</ol>"
-        items.append(f'<li class="post{" cur" if cur else ""}"><a href="{href}"{" aria-current=page" if cur else ""}>'
-                     f'<span class="d">{meta["date"]}</span><span class="t">{inline(meta["title"])}</span>{tag}</a>{sub}</li>')
+        base = "" if cur else href
+        sub = "".join(f'<li><a href="{base}#{sid}">{inline(name)}</a></li>' for sid, name in p["toc"][L])
+        items.append(f'<li class="post{" cur" if cur else ""}"><details{" open" if cur else ""}><summary>'
+                     f'<a href="{href}"{" aria-current=page" if cur else ""}><span class="d">{meta["date"]}</span>'
+                     f'<span class="t">{by_title(meta["title"])}{tag}</span></a></summary><ol>{sub}</ol></details></li>')
     return f'<p class="nav-h">{ui["posts"]}</p><ol class="posts">{"".join(items)}</ol>'
 
 
@@ -251,7 +261,9 @@ def build(out: Path) -> None:
             meta[L], body[L] = read_post(d / f"{L}.md")
         covers = {L: f"/blog/{d.name}/cover-{L}.jpg" for L in langs if (d / f"cover-{L}.jpg").exists()}   # 封面：tools/make_cover.py 生成
         th = f"/blog/{d.name}/thumb.jpg" if (d / "thumb.jpg").exists() else None
-        posts.append({"slug": d.name, "langs": langs, "meta": meta, "body": body, "covers": covers, "thumb": th})
+        rendered = {L: render(body[L], UI[L]) for L in langs}
+        posts.append({"slug": d.name, "langs": langs, "meta": meta, "body": body, "covers": covers, "thumb": th,
+                      "html": {L: v[0] for L, v in rendered.items()}, "toc": {L: v[1] for L, v in rendered.items()}})
 
     if out.exists():
         shutil.rmtree(out)
@@ -262,7 +274,7 @@ def build(out: Path) -> None:
         alts = {L: url(p["slug"], L, p["langs"]) for L in p["langs"]}
         for L in p["langs"]:
             ui, m = UI[L], p["meta"][L]
-            content, toc = render(p["body"][L], ui)
+            content = p["html"][L]
             t, _, by = m["title"].partition(" by ")
             byline = f'<span class="by">by {inline(by)}</span>' if by else ""
             head = (f'<header class="cover"><p class="date">{m["date"]}</p><h1>{inline(t)}{byline}</h1>'
@@ -277,7 +289,7 @@ def build(out: Path) -> None:
                        f'<meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">'
                        f'<meta name="twitter:image" content="{ORIGIN}{cv}">')
             pages[alts[L]] = page(lang=L, title=f'{m["title"]} · gyang.ai', desc=m.get("description", ""), alts=alts,
-                                  nav=sidebar(posts, L, p["slug"], toc), main=main, here=alts[L], extra_head=og)
+                                  nav=sidebar(posts, L, p["slug"]), main=main, here=alts[L], extra_head=og)
 
     for L in LANGS:
         ui = UI[L]
@@ -286,10 +298,12 @@ def build(out: Path) -> None:
             PL = L if L in p["langs"] else p["langs"][0]
             m = p["meta"][PL]
             tag = "" if PL == L else f' <span class="tag">{ui["langs"][PL]}</span>'
-            thumb = f'<img class="thumb" src="{p["thumb"]}" width="400" height="400" alt="" loading="lazy">' if p["thumb"] else ""
-            rows.append(f'<li><a href="{url(p["slug"], PL, p["langs"])}">{thumb}<span class="meta"><span class="date">{m["date"]}</span>'
-                        f'<span class="t">{inline(m["title"])}{tag}</span><span class="s">{inline(m.get("subtitle", ""))}</span></span></a></li>')
-        main = f'<div class="index"><header class="cover"><h1>{ui["blog"]}</h1></header><ol class="list">{"".join(rows)}</ol></div>'
+            img = (f'<img src="{p["thumb"]}" width="600" height="400" alt="" loading="lazy">' if p["thumb"]
+                   else '<span class="noimg" aria-hidden="true"></span>')
+            rows.append(f'<li class="juan">{img}<div><p class="dates">{m["date"]}</p>'
+                        f'<h2><a href="{url(p["slug"], PL, p["langs"])}">{by_title(m["title"])}</a>{tag}</h2>'
+                        f'<p class="blurb">{inline(m.get("blurb", m.get("subtitle", "")))}</p></div></li>')
+        main = f'<div class="index"><header class="cover"><h1>{ui["blog"]}</h1></header><ol class="shelf">{"".join(rows)}</ol></div>'
         alts = {K: url(None, K, LANGS) for K in LANGS}
         pages[alts[L]] = page(lang=L, title=f'{ui["blog"]} · gyang.ai', desc="gyang.ai blog", alts=alts,
                               nav=sidebar(posts, L), main=main, here=alts[L])

@@ -48,14 +48,20 @@ code { font-size: .9em; background: var(--raised); padding: 1px 5px; border-radi
 .brand small { font: 400 13px/1 var(--hei); color: var(--muted); letter-spacing: .1em; padding-left: 8px; border-left: 1px solid var(--border); }
 .seal { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 6px; background: var(--primary); color: var(--surface); font: 600 15px/1 var(--song); }
 .nav-h { margin: 6px 8px 6px; font: 400 12px/1 var(--hei); letter-spacing: .2em; color: var(--muted); }
+/* 书目（照方舆日志）：每篇一项，箭头展开各节；当前这篇默认展开 */
 .posts, .posts ol { list-style: none; margin: 0; padding: 0; }
-.post > a { display: block; padding: 8px 10px; border-radius: 8px; color: var(--text); text-decoration: none; }
-.post > a:hover { background: color-mix(in srgb, var(--surface) 70%, transparent); }
-.post.cur > a { background: var(--surface); box-shadow: 0 0 0 1px var(--border); }
+.post summary { display: flex; align-items: center; border-radius: 8px; list-style: none; cursor: pointer; }
+.post summary::-webkit-details-marker { display: none; }
+.post summary:hover { background: color-mix(in srgb, var(--surface) 70%, transparent); }
+.post summary:has([aria-current]) { background: var(--surface); box-shadow: 0 0 0 1px var(--border); }
+.post summary > a { flex: 1; min-width: 0; padding: 8px 0 8px 10px; color: var(--text); text-decoration: none; }
+.post summary::after { content: ""; flex: none; width: 6px; height: 6px; margin: 0 15px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform .15s; }
+.post details[open] > summary::after { transform: rotate(45deg); }
 .post .d { display: block; font: 400 12px/1.4 var(--hei); color: var(--muted); font-variant-numeric: tabular-nums; }
 .post .t { display: block; font: 600 15px/1.5 var(--song); letter-spacing: .03em; }
+.post .t .by, .juan h2 .by { font: 400 12px/1 var(--hei); letter-spacing: .04em; color: var(--gold); }
 .tag { display: inline-block; margin-left: 6px; padding: 0 6px; font: 400 11px/1.6 var(--hei); color: var(--purple); background: var(--purple-soft); border-radius: 4px; vertical-align: 2px; }
-.post ol { margin: 6px 0 10px 14px; padding-left: 10px; border-left: 1px solid var(--border); counter-reset: s; }
+.post ol { margin: 6px 0 10px 14px; padding-left: 10px; border-left: 1px solid var(--border); }
 .post ol a { position: relative; display: block; padding: 4px 8px; margin-left: -11px; border-left: 2px solid transparent;
   font: 400 14px/1.5 var(--hei); color: var(--text-2); text-decoration: none; }
 .post ol a:hover { color: var(--text); }
@@ -148,17 +154,18 @@ thead th { font: 600 14px/1.5 var(--song); letter-spacing: .1em; color: var(--mu
 tbody th { font: 600 14px/1.6 var(--song); width: 26%; }
 tbody tr:last-child > * { border-bottom: 0; }
 
-/* 文章列表 */
+/* 文章列表（照方舆日志的书架）：左图 3:2，右边日期、题目、简介；窄屏上图下文 */
+.shelf { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.juan { position: relative; display: grid; grid-template-columns: 264px 1fr; gap: 28px; align-items: center; padding: 24px 0; border-bottom: 1px solid var(--line); }
+.juan img, .juan .noimg { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 8px; background: var(--raised); box-shadow: 0 0 0 1px var(--line); }
+.juan p { margin: 0; }
+.juan .dates { font-size: 13px; line-height: 1.6; color: var(--muted); font-variant-numeric: tabular-nums; }
+.juan h2 { margin: 4px 0 6px; font: 600 22px/1.5 var(--song); letter-spacing: .06em; }
+.juan h2 a { color: var(--text); text-decoration: none; }
+.juan h2 a::after { content: ""; position: absolute; inset: 0; }
+.juan:hover h2 a { color: var(--primary); }
+.juan .blurb { font-size: 15px; line-height: 1.75; color: var(--text-2); }
 .index .cover h1 { letter-spacing: .3em; }
-.list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
-.list a { display: flex; gap: 20px; align-items: center; padding: 18px 4px; border-bottom: 1px solid var(--line); color: var(--text); text-decoration: none; }
-.list a:hover .t { color: var(--primary); }
-.list .thumb { flex: none; width: 96px; height: auto; border-radius: 8px; box-shadow: 0 0 0 1px var(--border); }
-.list a:hover .thumb { box-shadow: 0 0 0 1px var(--gold); }
-.list .meta { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.list .date { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.list .t { font: 600 20px/1.5 var(--song); letter-spacing: .06em; }
-.list .s { font-size: 15px; color: var(--text-2); }
 
 /* 窄屏：目录变抽屉，默认收起 */
 @media (max-width: 960px) {
@@ -167,6 +174,7 @@ tbody tr:last-child > * { border-bottom: 0; }
   .toc-on .side { transform: none; }
 }
 @media (max-width: 600px) {
+  .juan { grid-template-columns: 1fr; gap: 14px; }
   body { font-size: 16px; }
   .cover { padding-top: 44px; }
   .cover h1 { font-size: 28px; }
@@ -177,16 +185,12 @@ tbody tr:last-child > * { border-bottom: 0; }
   .stage { --pw: 120px; }
   .bubble p, .poem p { font-size: 17px; }
   .poem { padding: 28px 16px 12px; }
-  .list a { gap: 14px; align-items: flex-start; }
-  .list .thumb { width: 72px; }
-  .list .t { font-size: 17px; }
-  .list .s { font-size: 14px; }
-}
+        }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .side, .wrap { transition: none; } }
 @media print { .side, .bar, .progress, .foot, .scrim { display: none !important; } .wrap { margin: 0; } }
 
 /* 英文页：中文排版的字距在拉丁字母上显得松散，收回 */
-:lang(en) .cover h1, :lang(en) .sec h2, :lang(en) .card h4, :lang(en) .post .t, :lang(en) .list .t, :lang(en) thead th { letter-spacing: .01em; }
+:lang(en) .cover h1, :lang(en) .sec h2, :lang(en) .card h4, :lang(en) .post .t, :lang(en) .juan h2, :lang(en) thead th { letter-spacing: .01em; }
 :lang(en) .cover h1 { font-size: 34px; }
 :lang(en) .poem h4 span { letter-spacing: .12em; text-indent: .12em; }
 :lang(en) .bubble p, :lang(en) .poem p { font-size: 17px; }

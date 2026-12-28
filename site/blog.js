@@ -53,7 +53,7 @@ addEventListener("scroll", onScroll, { passive: true });
 onScroll();
 
 // 当前小节：顶部已越过的最后一节，在目录里亮起
-const links = [...document.querySelectorAll(".post ol a")].map((a) => [document.getElementById(a.hash.slice(1)), a]);
+const links = [...document.querySelectorAll(".post.cur ol a")].map((a) => [document.getElementById(a.hash.slice(1)), a]);
 if (links.length) {
   let last = null;
   const spy = () => {

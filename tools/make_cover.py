@@ -5,7 +5,7 @@
 """文章封面（分享图 og:image 与列表缩略图）：左边题目、署名、副标题、日期，右边人物立像；文字由代码排，不让模型画字。
 
 用法：uv run tools/make_cover.py blog/<slug> <立像图> [--lang zh en]
-立像图是已贴胸牌的全身像（如 site/cast/opus-wave-full.webp）；输出 blog/<slug>/cover-<lang>.jpg（1200×630，分享图）与 thumb.jpg（400×400，列表缩略图）。
+立像图是已贴胸牌的全身像（如 site/cast/opus-wave-full.webp）；输出 blog/<slug>/cover-<lang>.jpg（1200×630，分享图）与 thumb.jpg（600×400，列表缩略图）。
 """
 
 from __future__ import annotations
@@ -77,12 +77,24 @@ def cover(post: Path, figure: Path, lang: str) -> Path:
 
 
 def thumb(post: Path, figure: Path) -> Path:
-    """列表缩略图：只取人物头到胸的方块，不带字（题目在旁边已有）。"""
+    """列表缩略图（3:2，照方舆日志的书架）：人物头到腰居中，两侧用立像自己的纸色补齐、边缘渐隐；不带字（题目在旁边已有）。"""
     fig = Image.open(figure).convert("RGB")
-    # 按立像高 1280 量的：挥手的手在 x≈130–215，脸在 x≈260–360，胸牌在 y≈440
     k = fig.height / 1280
-    x0, y0, side = int(60 * k), int(70 * k), int(480 * k)
-    im = fig.crop((x0, y0, x0 + side, y0 + side)).resize((400, 400), Image.LANCZOS)
+    fig = fig.crop((0, int(40 * k), fig.width, int(640 * k)))   # 头顶到胸牌下方
+    h = 400
+    fw = round(fig.width * h / fig.height)
+    fig = fig.resize((fw, h), Image.LANCZOS)
+    edge = [fig.getpixel((x, y)) for x in (2, fig.width - 3) for y in range(0, h, 8)]
+    bg = tuple(sorted(c[i] for c in edge)[len(edge) // 2] for i in range(3))   # 两侧边缘的中位色，和立像纸色接得上
+    im = Image.new("RGB", (600, h), bg)
+    mask = Image.new("L", (fw, h), 255)
+    md = ImageDraw.Draw(mask)
+    fade = 70
+    for i in range(fade):
+        a = round(255 * (i / fade) ** 1.5)
+        md.line([(i, 0), (i, h)], fill=a)
+        md.line([(fw - 1 - i, 0), (fw - 1 - i, h)], fill=a)
+    im.paste(fig, ((600 - fw) // 2, 0), mask)
     out = post / "thumb.jpg"
     im.save(out, quality=86, optimize=True, progressive=True)
     return out
