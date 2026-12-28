@@ -151,13 +151,14 @@ tbody tr:last-child > * { border-bottom: 0; }
 /* 文章列表 */
 .index .cover h1 { letter-spacing: .3em; }
 .list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
-.list a { display: grid; grid-template-columns: 7.5em 1fr; gap: 4px 16px; padding: 20px 4px; border-bottom: 1px solid var(--line); color: var(--text); text-decoration: none; }
+.list a { display: flex; gap: 20px; align-items: center; padding: 18px 4px; border-bottom: 1px solid var(--line); color: var(--text); text-decoration: none; }
 .list a:hover .t { color: var(--primary); }
-.list .date { grid-row: span 2; font-size: 13px; color: var(--muted); padding-top: 4px; font-variant-numeric: tabular-nums; }
+.list .thumb { flex: none; width: 96px; height: auto; border-radius: 8px; box-shadow: 0 0 0 1px var(--border); }
+.list a:hover .thumb { box-shadow: 0 0 0 1px var(--gold); }
+.list .meta { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.list .date { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .list .t { font: 600 20px/1.5 var(--song); letter-spacing: .06em; }
 .list .s { font-size: 15px; color: var(--text-2); }
-.list .thumb { grid-column: 1 / -1; width: 100%; height: auto; margin-bottom: 14px; border-radius: 10px; box-shadow: 0 0 0 1px var(--border); }
-.list a:hover .thumb { box-shadow: 0 0 0 1px var(--gold); }
 
 /* 窄屏：目录变抽屉，默认收起 */
 @media (max-width: 960px) {
@@ -176,8 +177,10 @@ tbody tr:last-child > * { border-bottom: 0; }
   .stage { --pw: 120px; }
   .bubble p, .poem p { font-size: 17px; }
   .poem { padding: 28px 16px 12px; }
-  .list a { grid-template-columns: 1fr; }
-  .list .date { grid-row: auto; }
+  .list a { gap: 14px; align-items: flex-start; }
+  .list .thumb { width: 72px; }
+  .list .t { font-size: 17px; }
+  .list .s { font-size: 14px; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .side, .wrap { transition: none; } }
 @media print { .side, .bar, .progress, .foot, .scrim { display: none !important; } .wrap { margin: 0; } }

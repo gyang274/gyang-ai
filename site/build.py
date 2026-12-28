@@ -250,7 +250,8 @@ def build(out: Path) -> None:
         for L in langs:
             meta[L], body[L] = read_post(d / f"{L}.md")
         covers = {L: f"/blog/{d.name}/cover-{L}.jpg" for L in langs if (d / f"cover-{L}.jpg").exists()}   # 封面：tools/make_cover.py 生成
-        posts.append({"slug": d.name, "langs": langs, "meta": meta, "body": body, "covers": covers})
+        th = f"/blog/{d.name}/thumb.jpg" if (d / "thumb.jpg").exists() else None
+        posts.append({"slug": d.name, "langs": langs, "meta": meta, "body": body, "covers": covers, "thumb": th})
 
     if out.exists():
         shutil.rmtree(out)
@@ -285,10 +286,9 @@ def build(out: Path) -> None:
             PL = L if L in p["langs"] else p["langs"][0]
             m = p["meta"][PL]
             tag = "" if PL == L else f' <span class="tag">{ui["langs"][PL]}</span>'
-            cv = p["covers"].get(PL)
-            thumb = f'<img class="thumb" src="{cv}" width="1200" height="630" alt="" loading="lazy">' if cv else ""
-            rows.append(f'<li><a href="{url(p["slug"], PL, p["langs"])}">{thumb}<span class="date">{m["date"]}</span>'
-                        f'<span class="t">{inline(m["title"])}{tag}</span><span class="s">{inline(m.get("subtitle", ""))}</span></a></li>')
+            thumb = f'<img class="thumb" src="{p["thumb"]}" width="400" height="400" alt="" loading="lazy">' if p["thumb"] else ""
+            rows.append(f'<li><a href="{url(p["slug"], PL, p["langs"])}">{thumb}<span class="meta"><span class="date">{m["date"]}</span>'
+                        f'<span class="t">{inline(m["title"])}{tag}</span><span class="s">{inline(m.get("subtitle", ""))}</span></span></a></li>')
         main = f'<div class="index"><header class="cover"><h1>{ui["blog"]}</h1></header><ol class="list">{"".join(rows)}</ol></div>'
         alts = {K: url(None, K, LANGS) for K in LANGS}
         pages[alts[L]] = page(lang=L, title=f'{ui["blog"]} · gyang.ai', desc="gyang.ai blog", alts=alts,
@@ -299,7 +299,7 @@ def build(out: Path) -> None:
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(doc, encoding="utf-8")
     for p in posts:
-        for cv in p["covers"].values():
+        for cv in [*p["covers"].values(), *([p["thumb"]] if p["thumb"] else [])]:
             shutil.copy(BLOG / cv.removeprefix("/blog/"), out / cv.lstrip("/"))
     for a in ("blog.css", "blog.js"):
         shutil.copy(SITE / a, out / "blog/assets" / a)
